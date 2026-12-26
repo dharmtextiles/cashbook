@@ -69,6 +69,7 @@ nav button{padding:10px 4px;font-size:13px}.chiprow{grid-column:1/-1!important;m
 .pgt .mini.d{width:128px}.pgt .up{margin-bottom:3px}.pgt .up:last-child{margin-bottom:0}
 .pgt tbody tr[data-p]:hover td{background:var(--bg)}
 .grp2 td{background:var(--bg);font-weight:600;font-size:12px;color:var(--mut);padding-left:14px;text-transform:uppercase;letter-spacing:.3px}.grp2 small{font-weight:400}
+.ledger th.lgh{text-align:center;font-size:12px;letter-spacing:.4px}.ledger th.lgh.in{color:var(--in)}.ledger th.lgh.out{color:var(--out);border-left:2px solid var(--line)}.ledger td.lb,.ledger th.lb{border-left:2px solid var(--line)}.ledger td{padding:4px 6px}.ledger td.bal{font-style:italic;color:var(--mut)!important}.ledger tfoot td{border-top:2px solid var(--ink);font-weight:700}
 tr.cl{cursor:pointer}tr.sel td{background:var(--bg)}
 #vBank section{padding:10px 12px;margin-top:10px}#vBank h2{font-size:15px;margin:0 0 6px}
 #vBank form{gap:6px;margin-bottom:6px}#vBank label{margin-bottom:1px;font-size:11px}
@@ -152,22 +153,20 @@ th,td{padding:4px 6px}td{line-height:1.25}
 
 <div id="vRep" hidden>
 <section>
-  <h2>Report</h2>
-  <div class="seg" id="rType"><button data-v="inw" class="on">Received</button><button data-v="out">Paid</button></div>
+  <h2>Ledger <span id="lgPer" style="color:var(--mut);font-weight:400"></span></h2>
   <div class="seg" id="rMode"><button data-v="m" class="on">Monthly</button><button data-v="r">Between dates</button></div>
   <div class="rf">
     <div id="rM"><label for="rMo">Month</label><input type="month" id="rMo"></div>
     <div id="rR" hidden><div><label for="rF">From date</label><input type="date" id="rF"></div><div><label for="rTo">To date</label><input type="date" id="rTo"></div></div>
-    <div id="rP" hidden><div><label for="rN">Operator name</label><input id="rN" list="dlN" autocomplete="off" placeholder="All names"></div><div><label for="rD">Department</label><input id="rD" list="dlD" autocomplete="off" placeholder="All departments"></div><datalist id="dlN"></datalist><datalist id="dlD"></datalist></div>
-    <div><label for="rQ">Search</label><input id="rQ" autocomplete="off" placeholder="Name, department or detail"></div>
+    <div><label for="rQ">Search (name, department or detail)</label><input id="rQ" autocomplete="off" placeholder="Leave empty for the full ledger"></div>
   </div>
-  <div class="rs"><div id="rLab">Total received<b class="num" id="rTot"></b></div><div>Entries<b class="num" id="rCnt"></b></div></div>
-  <div class="wrap"><table id="rTbl"></table></div>
-  <div class="tools"><button class="b-g" id="rCsv">Export this report (CSV)</button></div>
+  <div class="rs"><div>Opening balance<b class="num" id="lgO"></b></div><div>Received<b class="num in" id="lgR"></b></div><div>Paid<b class="num out" id="lgP"></b></div><div>Closing balance<b class="num" id="lgC"></b></div></div>
+  <div class="tools" style="margin:0 0 8px"><button class="b-g" id="rCsv">Export ledger (CSV)</button></div>
+  <div class="wrap"><table id="rTbl" class="ledger"></table></div>
 </section>
 <section>
   <h2>Month by month <span style="color:var(--mut)">Tap a month to open it</span></h2>
-  <div class="wrap"><table><thead><tr><th>Month</th><th class="r">Entries</th><th class="r">Total</th></tr></thead><tbody id="rMon"></tbody></table></div>
+  <div class="wrap"><table><thead><tr><th>Month</th><th class="r">Received</th><th class="r">Paid</th><th class="r">Net</th></tr></thead><tbody id="rMon"></tbody></table></div>
 </section>
 </div>
 <div id="vPag" hidden>
@@ -476,34 +475,34 @@ $("imp").onchange=e=>{const f=e.target.files[0];if(!f)return;
   }catch(_){alert("That file isn’t a valid backup.")}});e.target.value=""};
 
 /* ---------- report screen ---------- */
-let rT="inw",rMd="m";
+let rMd="m";
 const mark=(id,v)=>[...$(id).children].forEach(b=>b.classList.toggle("on",b.dataset.v===v));
 const rv=id=>$(id).value.trim().toLowerCase();
-function rows(){
-  const f=$("rF").value,t=$("rTo").value,mo=$("rMo").value,q=rv("rQ"),n=rv("rN"),d=rv("rD"),known=live("ops").some(o=>(o.dept||"").toLowerCase()===d);
-  return live(rT).filter(r=>{
-    if(rMd==="m"?r.date.slice(0,7)!==mo:((f&&r.date<f)||(t&&r.date>t)))return false;
-    if(rT==="out"){
-      if(n&&!(r.name||"").toLowerCase().includes(n))return false;
-      const rd=(r.dept||"").toLowerCase();if(d&&(known?rd!==d:!rd.includes(d)))return false}
-    return !q||((r.name||"")+" "+(r.dept||"")+" "+(r.det||"")).toLowerCase().includes(q)
-  }).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
-}
+function ledger(){
+  const mo=$("rMo").value,f=$("rF").value,t=$("rTo").value,q=rv("rQ");let a,b;
+  if(rMd==="m"){a=mo?mo+"-01":"0000-01-01";b=mo?mo+"-31":"9999-12-31"}else{a=f||"0000-01-01";b=t||"9999-12-31"}
+  const mt=e=>!q||((e.name||"")+" "+(e.dept||"")+" "+(e.det||"")+" "+(e.odet||"")).toLowerCase().includes(q),srt=(x,y)=>x.date.localeCompare(y.date)||x.id.localeCompare(y.id);
+  const before=l=>live(l).reduce((n,e)=>e.date<a?n+e.amt:n,0);
+  return {a,b,q,open:before("inw")-before("out"),ins:live("inw").filter(e=>e.date>=a&&e.date<=b&&mt(e)).sort(srt),outs:live("out").filter(e=>e.date>=a&&e.date<=b&&mt(e)).sort(srt)}}
 const eb=(c,id)=>"<td><button class='xp' data-rc='"+c+"' data-re='"+id+"' aria-label='Edit'>✎</button></td>";
 let back=false;
+const lgBtn=(c,id)=>"<button class='xp' data-rc='"+c+"' data-re='"+id+"' aria-label='Edit'>✎</button>";
+function lgPart(e){const ty=outType(e),dt=e.x?e.odet:e.det;return esc(e.name||"")+(e.dept?" ("+esc(e.dept)+")":"")+" · "+ty+(dt&&dt!==ty&&dt!=="Salary Total Complete"?" · "+esc(dt):"")}
 function repRender(){
-  const rs=rows(),cls=rT==="inw"?"in":"out",tot=rs.reduce((s,r)=>s+r.amt,0),isIn=rT==="inw";
-  $("rP").hidden=isIn;
-  const ns=new Set(),ds=new Set();[...live("ops"),...live("out")].forEach(o=>{if(o.name)ns.add(o.name);if(o.dept)ds.add(o.dept)});
-  $("dlN").innerHTML=[...ns].sort().map(x=>"<option value='"+esc(x)+"'>").join("");$("dlD").innerHTML=[...ds].sort().map(x=>"<option value='"+esc(x)+"'>").join("");
-  $("rTot").textContent=fmt(tot);$("rTot").className="num "+cls;$("rCnt").textContent=rs.length;$("rLab").firstChild.nodeValue=isIn?"Total received":"Total paid";
-  const head=isIn?"<tr><th>Date</th><th class='r'>₹</th><th>Detail</th><th></th></tr>":"<tr><th>Date</th><th>Name</th><th>Dept</th><th class='r'>₹</th><th>Detail</th><th></th></tr>";
-  const body=rs.map(r=>isIn?"<tr><td>"+dmy(r.date)+"</td><td class='r num in'>"+fmt(r.amt)+"</td><td>"+esc(r.det)+"</td>"+eb("inw",r.id)+"</tr>":"<tr><td>"+dmy(r.date)+"</td><td>"+esc(r.name)+"</td><td>"+esc(r.dept)+"</td><td class='r num out'>"+fmt(r.amt)+"</td><td>"+esc(r.det)+"</td>"+eb("out",r.id)+"</tr>").join("");
-  const foot=rs.length?(isIn?"<tfoot><tr><td>Total</td><td class='r num in'>"+fmt(tot)+"</td><td></td><td></td></tr></tfoot>":"<tfoot><tr><td colspan='3'>Total</td><td class='r num out'>"+fmt(tot)+"</td><td></td><td></td></tr></tfoot>"):"";
-  $("rTbl").innerHTML="<thead>"+head+"</thead><tbody>"+(body||"<tr><td colspan='5' class='empty'>No entries for this period.</td></tr>")+"</tbody>"+foot;
-  const g={};live(rT).forEach(r=>{const k=r.date.slice(0,7);g[k]=g[k]||{t:0,c:0};g[k].t+=r.amt;g[k].c++});
+  const L=ledger(),ti=L.ins.reduce((n,e)=>n+e.amt,0),to=L.outs.reduce((n,e)=>n+e.amt,0),close=L.open+ti-to,filt=!!L.q;
+  const left=L.ins.map(e=>({d:e.date,t:esc(e.det||"Cash received"),a:e.amt,c:"inw",id:e.id})),right=L.outs.map(e=>({d:e.date,t:lgPart(e),a:e.amt,c:"out",id:e.id}));
+  if(!filt){
+    if(L.open>0)left.unshift({t:"Opening balance (b/d)",a:L.open,bal:1});else if(L.open<0)right.unshift({t:"Opening balance (b/d)",a:-L.open,bal:1});
+    if(close>=0)right.push({t:"Closing balance (c/d)",a:close,bal:1});else left.push({t:"Closing balance (c/d)",a:-close,bal:1})}
+  const lt=left.reduce((n,x)=>n+x.a,0),rt=right.reduce((n,x)=>n+x.a,0),n=Math.max(left.length,right.length);
+  const cells=(x,cls,lb)=>{const k=(lb?"lb ":"")+(x&&x.bal?"bal":""),td=k?"<td class='"+k.trim()+"'":"<td";return x?td+">"+(x.d?dmy(x.d):"")+"</td><td"+(x.bal?" class='bal'":"")+">"+x.t+"</td><td class='r num "+(x.bal?"bal":cls)+"'>"+fmt(x.a)+"</td><td>"+(x.id?lgBtn(x.c,x.id):"")+"</td>":td+"></td><td></td><td></td><td></td>"};
+  let body="";for(let i=0;i<n;i++){const l=left[i],r=right[i];body+="<tr>"+cells(l,"in",0)+cells(r,"out",1)+"</tr>"}
+  $("rTbl").innerHTML="<thead><tr><th class='lgh in' colspan='4'>Received</th><th class='lgh out' colspan='4'>Paid</th></tr><tr><th>Date</th><th>Particulars</th><th class='r'>₹</th><th></th><th class='lb'>Date</th><th>Particulars</th><th class='r'>₹</th><th></th></tr></thead><tbody>"+(n?body:"<tr><td colspan='8' class='empty'>No entries in this period.</td></tr>")+"</tbody>"+(n?"<tfoot><tr><td colspan='2'>Total</td><td class='r num'>"+fmt(lt)+"</td><td></td><td class='lb' colspan='2'>Total</td><td class='r num'>"+fmt(rt)+"</td><td></td></tr></tfoot>":"");
+  $("lgO").textContent=filt?"–":fmt(L.open);$("lgR").textContent=fmt(ti);$("lgP").textContent=fmt(to);$("lgC").textContent=filt?"–":fmt(close);
+  $("lgPer").textContent=rMd==="m"?($("rMo").value?mlabel($("rMo").value):"All months"):dmy($("rF").value||today())+" to "+dmy($("rTo").value||today());
+  const g={};live("inw").forEach(e=>{const k=e.date.slice(0,7);g[k]=g[k]||{i:0,o:0};g[k].i+=e.amt});live("out").forEach(e=>{const k=e.date.slice(0,7);g[k]=g[k]||{i:0,o:0};g[k].o+=e.amt});
   const ks=Object.keys(g).sort().reverse();
-  $("rMon").innerHTML=ks.length?ks.map(k=>"<tr class='cl' data-m='"+k+"'><td>"+mlabel(k)+"</td><td class='r num'>"+g[k].c+"</td><td class='r num "+cls+"'>"+fmt(g[k].t)+"</td></tr>").join(""):"<tr><td colspan='3' class='empty'>No entries yet.</td></tr>";
+  $("rMon").innerHTML=ks.length?ks.map(k=>"<tr class='cl' data-m='"+k+"'><td>"+mlabel(k)+"</td><td class='r num in'>"+fmt(g[k].i)+"</td><td class='r num out'>"+fmt(g[k].o)+"</td><td class='r num'><b>"+fmt(g[k].i-g[k].o)+"</b></td></tr>").join(""):"<tr><td colspan='4' class='empty'>No entries yet.</td></tr>";
 }
 function setMode(m){rMd=m;$("rM").hidden=m!=="m";$("rR").hidden=m!=="r";mark("rMode",m);repRender()}
 function view(v,keep){
@@ -515,17 +514,16 @@ function view(v,keep){
   scrollTo(0,0)}
 $("nE").onclick=()=>view("x");$("nI").onclick=()=>view("i");$("nR").onclick=()=>view("r");$("nK").onclick=()=>view("k");
 $("rMo").value=today().slice(0,7);$("rF").value=today().slice(0,7)+"-01";$("rTo").value=today();
-$("rType").onclick=e=>{const b=e.target.closest("button");if(b){rT=b.dataset.v;mark("rType",rT);repRender()}};
 $("rMode").onclick=e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.v)};
-["rMo","rF","rTo","rQ","rN","rD"].forEach(id=>$(id).addEventListener("input",repRender));
+["rMo","rF","rTo","rQ"].forEach(id=>$(id).addEventListener("input",repRender));
 $("rTbl").onclick=e=>{const b=e.target.closest("button[data-re]");if(!b)return;const c=b.dataset.rc,xe=c==="out"&&S.out.find(x=>x.id===b.dataset.re);if(xe&&xe.x){view("x");exEditStart(xe.id);back="r";return}
   view(c==="inw"?"i":"y");edit(c,b.dataset.re);if(eIn||eOut)back="r";else view("r",true)};
 $("rMon").onclick=e=>{const tr=e.target.closest("tr[data-m]");if(tr){$("rMo").value=tr.dataset.m;setMode("m");scrollTo(0,0)}};
 $("rCsv").onclick=()=>{
-  const q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',isIn=rT==="inw",r=[isIn?"Date,Amount,Detail":"Date,Name,Department,Amount,Detail"];
-  rows().forEach(x=>r.push((isIn?[x.date,x.amt,q(x.det)]:[x.date,q(x.name),q(x.dept),x.amt,q(x.det)]).join(",")));
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([r.join("\n")],{type:"text/csv"}));a.download="report-"+(isIn?"received":"paid")+".csv";document.body.appendChild(a);a.click();a.remove();
-};
+  const L=ledger(),q=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"',r=["Date,Type,Name,Department,Detail,Received,Paid"];
+  L.ins.forEach(x=>r.push([x.date,"Received","","",q(x.det),x.amt,""].join(",")));
+  L.outs.forEach(x=>r.push([x.date,outType(x),q(x.name),q(x.dept),q(x.x?x.odet:x.det),"",x.amt].join(",")));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([r.join("\n")],{type:"text/csv"}));a.download="ledger.csv";document.body.appendChild(a);a.click();a.remove()};
 
 /* ---------- Work list + Pagar patrak ---------- */
 const LOCKMSG="This payment belongs to a salary period already ticked Paid in Pagar patrak. Un-tick Paid there to change it.";
